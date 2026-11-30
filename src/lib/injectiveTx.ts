@@ -24,6 +24,16 @@ export const INJECTIVE_IBC_TRANSFER_GAS_LIMIT = BigInt(450_000);
 export const INJECTIVE_GAS_PRICE = BigInt(1_000_000_000);
 // The timeout is set when the transfer is signed, so it only needs to cover IBC relaying
 const IBC_TRANSFER_TIMEOUT_MS = 10 * 60 * 1000;
+// USDC on Injective is only sent on to dYdX from this much up
+export const MIN_INJECTIVE_USDC_TO_DEPOSIT = BigInt(1_000_000);
+
+// The key the balances of an Injective account are cached under, for everything that reads them
+export const INJECTIVE_BALANCES_QUERY_KEY = 'injectiveBalances';
+export const getInjectiveBalancesQueryKey = (rpcUrl: string, injectiveAddress?: string) => [
+  INJECTIVE_BALANCES_QUERY_KEY,
+  injectiveAddress,
+  rpcUrl,
+];
 
 export const getInjectiveIbcTransferFee = (
   gasLimit = INJECTIVE_IBC_TRANSFER_GAS_LIMIT,

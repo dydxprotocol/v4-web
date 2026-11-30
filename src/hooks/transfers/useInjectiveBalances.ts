@@ -7,18 +7,24 @@ import { USDC_DECIMALS } from '@/constants/tokens';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useEndpointsConfig } from '@/hooks/useEndpointsConfig';
 
-import { getInjectiveBalances } from '@/lib/injectiveTx';
+import { useAppSelector } from '@/state/appTypes';
+import { getIsInjectiveAutoSweepActive } from '@/state/walletSelectors';
 
-export const MIN_INJECTIVE_USDC_TO_DEPOSIT = BigInt(1_000_000);
+import {
+  getInjectiveBalances,
+  getInjectiveBalancesQueryKey,
+  MIN_INJECTIVE_USDC_TO_DEPOSIT,
+} from '@/lib/injectiveTx';
 
 const REFETCH_INTERVAL = 30 * timeUnits.second;
 
 export function useInjectiveBalances() {
   const { injectiveAddress } = useAccounts();
   const { injectiveValidator } = useEndpointsConfig();
+  const isAutoSweepActive = useAppSelector(getIsInjectiveAutoSweepActive);
 
   const query = useQuery({
-    queryKey: ['injectiveBalances', injectiveAddress, injectiveValidator],
+    queryKey: getInjectiveBalancesQueryKey(injectiveValidator, injectiveAddress),
     enabled: Boolean(injectiveAddress && injectiveValidator),
     queryFn: () => getInjectiveBalances(injectiveValidator, injectiveAddress!),
     refetchInterval: REFETCH_INTERVAL,
@@ -26,6 +32,7 @@ export function useInjectiveBalances() {
   });
 
   const usdc = query.data?.usdc;
+  const hasPendingInjectiveDeposit = usdc != null && usdc >= MIN_INJECTIVE_USDC_TO_DEPOSIT;
 
   return {
     ...query,
@@ -33,6 +40,8 @@ export function useInjectiveBalances() {
     usdc,
     usdcAmount: usdc != null ? formatUnits(usdc, USDC_DECIMALS) : undefined,
     inj: query.data?.inj,
-    hasPendingInjectiveDeposit: usdc != null && usdc >= MIN_INJECTIVE_USDC_TO_DEPOSIT,
+    hasPendingInjectiveDeposit,
+    // Whether to ask the user to send it on to dYdX, which the app otherwise does for them
+    shouldPromptInjectiveDeposit: hasPendingInjectiveDeposit && !isAutoSweepActive,
   };
 }
