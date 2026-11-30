@@ -11,7 +11,9 @@ import { Link } from '@/components/Link';
 import { LoadingSpinner } from '@/components/Loading/LoadingSpinner';
 import { Output, OutputType } from '@/components/Output';
 
+import { useAppSelector } from '@/state/appTypes';
 import { selectDeposit } from '@/state/transfersSelectors';
+import { getIsInjectiveAutoSweepActive } from '@/state/walletSelectors';
 
 import { truncateAddress } from '@/lib/wallet';
 
@@ -27,12 +29,22 @@ export const DepositStatus = ({ txHash, chainId, onClose }: DepositStatusProps) 
   const stringGetter = useStringGetter();
   const deposit = useAppSelectorWithArgs(selectDeposit, txHash, chainId);
 
+  const isAutoSweepActive = useAppSelector(getIsInjectiveAutoSweepActive);
+
   const depositSuccess = deposit?.status === 'success';
 
   // TODO: localize
-  const statusDescription = depositSuccess
-    ? 'Your funds have arrived on Injective. Complete your deposit from the notification or your account menu.'
-    : 'Your funds will arrive on Injective. Once they do, you will get a notification to complete your deposit, which you can also do from your account menu. You may close this window.';
+  let statusDescription: string;
+  if (isAutoSweepActive) {
+    // The app sends the funds on from Injective, so there is nothing for the user to complete
+    statusDescription = depositSuccess
+      ? 'Your funds have arrived on Injective and are being sent on to dYdX. They will be in your account shortly.'
+      : 'Your funds will arrive on Injective and be sent on to dYdX from there. You may close this window.';
+  } else {
+    statusDescription = depositSuccess
+      ? 'Your funds have arrived on Injective. Complete your deposit from the notification or your account menu.'
+      : 'Your funds will arrive on Injective. Once they do, you will get a notification to complete your deposit, which you can also do from your account menu. You may close this window.';
+  }
 
   if (!deposit) return null;
 

@@ -63,6 +63,7 @@ import { getSelectedLocale } from '@/state/localizationSelectors';
 import { getCustomNotifications } from '@/state/notificationsSelectors';
 import { selectTransfersByAddress } from '@/state/transfersSelectors';
 import {
+  getIsInjectiveAutoSweepActive,
   getTurnkeyDepositPolicyNeedsSignIn,
   selectIsKeplrConnected,
 } from '@/state/walletSelectors';
@@ -322,6 +323,7 @@ export const notificationTypes: NotificationTypeConfig[] = [
       const userTransfers = useAppSelectorWithArgs(selectTransfersByAddress, dydxAddress);
       const { decimal: decimalSeparator, group: groupSeparator } = useLocaleSeparators();
       const selectedLocale = useAppSelector(getSelectedLocale);
+      const isAutoSweepActive = useAppSelector(getIsInjectiveAutoSweepActive);
 
       useEffect(() => {
         // eslint-disable-next-line no-restricted-syntax
@@ -357,12 +359,17 @@ export const notificationTypes: NotificationTypeConfig[] = [
             });
 
             // TODO: localize
-            body = isSuccess
-              ? `Your deposit of ${finalAmount} has arrived on Injective. Complete your deposit to start trading.`
-              : stringGetter({
-                  key: STRING_KEYS.DEPOSIT_PENDING,
-                  params: { AMOUNT_USD: finalAmount },
-                });
+            if (!isSuccess) {
+              body = stringGetter({
+                key: STRING_KEYS.DEPOSIT_PENDING,
+                params: { AMOUNT_USD: finalAmount },
+              });
+            } else if (isAutoSweepActive) {
+              // The app sends it on from Injective, so there is nothing for the user to complete
+              body = `Your deposit of ${finalAmount} has arrived on Injective and is sent on to dYdX automatically.`;
+            } else {
+              body = `Your deposit of ${finalAmount} has arrived on Injective. Complete your deposit to start trading.`;
+            }
           }
 
           trigger({
@@ -384,7 +391,15 @@ export const notificationTypes: NotificationTypeConfig[] = [
             updateKey: [isSuccess],
           });
         }
-      }, [decimalSeparator, groupSeparator, selectedLocale, stringGetter, trigger, userTransfers]);
+      }, [
+        decimalSeparator,
+        groupSeparator,
+        isAutoSweepActive,
+        selectedLocale,
+        stringGetter,
+        trigger,
+        userTransfers,
+      ]);
     },
     useNotificationAction: () => {
       const dispatch = useAppDispatch();
@@ -1347,10 +1362,10 @@ export const notificationTypes: NotificationTypeConfig[] = [
     type: NotificationType.InjectiveDeposit,
     useTrigger: ({ trigger, hideNotification }) => {
       const dispatch = useAppDispatch();
-      const { usdcAmount, hasPendingInjectiveDeposit } = useInjectiveBalances();
+      const { usdcAmount, shouldPromptInjectiveDeposit } = useInjectiveBalances();
 
       useEffect(() => {
-        if (hasPendingInjectiveDeposit && usdcAmount != null) {
+        if (shouldPromptInjectiveDeposit && usdcAmount != null) {
           // TODO: localize
           trigger({
             id: NotificationType.InjectiveDeposit,
@@ -1381,7 +1396,7 @@ export const notificationTypes: NotificationTypeConfig[] = [
             id: NotificationType.InjectiveDeposit,
           });
         }
-      }, [dispatch, hasPendingInjectiveDeposit, hideNotification, trigger, usdcAmount]);
+      }, [dispatch, shouldPromptInjectiveDeposit, hideNotification, trigger, usdcAmount]);
     },
     useNotificationAction: () => {
       const dispatch = useAppDispatch();

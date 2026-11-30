@@ -1,5 +1,6 @@
 import { setUpCancelOrphanedTriggerOrdersLifecycle } from './lifecycles/cancelTriggerOrdersLifecycle';
 import { setUpDepositPolicyEnforceLifecycle } from './lifecycles/depositPolicyEnforceLifecycle';
+import { setUpInjectiveBalanceSweepLifecycle } from './lifecycles/injectiveBalanceSweepLifecycle';
 import { setUpLocalOrdersOrdersSync } from './lifecycles/localOrders';
 import { setUpReclaimChildSubaccountBalancesLifecycle } from './lifecycles/reclaimChildSubaccountBalancesLifecycle';
 import { setUpUsdcRebalanceLifecycle } from './lifecycles/usdcRebalanceLifecycle';
@@ -64,6 +65,7 @@ export const storeLifecycles = [
   setUpCancelOrphanedTriggerOrdersLifecycle,
   setUpReclaimChildSubaccountBalancesLifecycle,
   setUpDepositPolicyEnforceLifecycle,
+  setUpInjectiveBalanceSweepLifecycle,
   setUpMarketsFeeDiscountQuery,
   setUpAccountStakingTierQuery,
 ] as const;

@@ -14,6 +14,7 @@ import { isDeposit, isWithdraw, updateDeposit, updateWithdraw, Withdraw } from '
 import { selectPendingTransfers } from '@/state/transfersSelectors';
 
 import { track } from '@/lib/analytics/analytics';
+import { INJECTIVE_BALANCES_QUERY_KEY } from '@/lib/injectiveTx';
 import { log } from '@/lib/telemetry';
 
 import { useSkipClient } from './transfers/skipClient';
@@ -106,6 +107,8 @@ export function useUpdateTransfers() {
                 queryKey: ['validator', 'accountBalances'],
                 exact: false,
               });
+              // The deposit has arrived on Injective, from where it is sent on to dYdX
+              appQueryClient.invalidateQueries({ queryKey: [INJECTIVE_BALANCES_QUERY_KEY] });
             }
           })
           .catch((error) => {

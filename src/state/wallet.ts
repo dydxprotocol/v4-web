@@ -110,12 +110,16 @@ export interface WalletEphemeralState {
   // The Turnkey account still permits only an earlier deposit route, and bringing it up to date
   // needs the user to sign in again
   turnkeyDepositPolicyNeedsSignIn: boolean;
+  // The app is sending the USDC that arrives on the account's Injective address on to dYdX.
+  // While it is not, the user is asked to send it themselves.
+  injectiveAutoSweepActive: boolean;
 }
 
 const initialEphemeralState: WalletEphemeralState = {
   localWalletNonce: undefined,
   hdKeyNonce: undefined,
   turnkeyDepositPolicyNeedsSignIn: false,
+  injectiveAutoSweepActive: false,
 };
 
 export const walletEphemeralSlice = createSlice({
@@ -130,6 +134,9 @@ export const walletEphemeralSlice = createSlice({
     },
     setTurnkeyDepositPolicyNeedsSignIn: (state, action: PayloadAction<boolean>) => {
       state.turnkeyDepositPolicyNeedsSignIn = action.payload;
+    },
+    setInjectiveAutoSweepActive: (state, action: PayloadAction<boolean>) => {
+      state.injectiveAutoSweepActive = action.payload;
     },
   },
 });
@@ -147,5 +154,9 @@ export const {
   clearTurnkeyPrimaryWallet,
 } = walletSlice.actions;
 
-export const { setLocalWalletNonce, setHdKeyNonce, setTurnkeyDepositPolicyNeedsSignIn } =
-  walletEphemeralSlice.actions;
+export const {
+  setLocalWalletNonce,
+  setHdKeyNonce,
+  setTurnkeyDepositPolicyNeedsSignIn,
+  setInjectiveAutoSweepActive,
+} = walletEphemeralSlice.actions;

@@ -35,6 +35,8 @@ export const getLocalWalletNonce = (state: RootState) => state.walletEphemeral.l
 export const getHdKeyNonce = (state: RootState) => state.walletEphemeral.hdKeyNonce;
 export const getTurnkeyDepositPolicyNeedsSignIn = (state: RootState) =>
   state.walletEphemeral.turnkeyDepositPolicyNeedsSignIn;
+export const getIsInjectiveAutoSweepActive = (state: RootState) =>
+  state.walletEphemeral.injectiveAutoSweepActive;
 
 export const getTurnkeyEmailOnboardingData = (state: RootState) =>
   state.wallet.turnkeyEmailOnboardingData;

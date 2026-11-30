@@ -66,7 +66,7 @@ export const AccountMenu = () => {
   const isTurnkey = useAppSelector(selectIsTurnkeyConnected);
 
   const { nativeTokenBalance, usdcBalance } = useAccountBalance();
-  const { hasPendingInjectiveDeposit } = useInjectiveBalances();
+  const { shouldPromptInjectiveDeposit } = useInjectiveBalances();
 
   const { usdcImage, usdcLabel, chainTokenImage, chainTokenLabel } = useTokenConfigs();
   const theme = useAppSelector(getAppTheme);
@@ -270,7 +270,7 @@ export const AccountMenu = () => {
                 />
               </$ConfirmPendingDeposit>
             )}
-            {hasPendingInjectiveDeposit && (
+            {shouldPromptInjectiveDeposit && (
               // TODO: localize
               <$ConfirmPendingDeposit>
                 You have USDC on Injective
