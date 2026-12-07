@@ -29,6 +29,7 @@ import { SourceAccount } from '@/state/wallet';
 import { AttemptBigNumber, MustBigNumber } from '@/lib/numbers';
 
 import { ALLOW_UNSAFE_BELOW_USD_LIMIT, MAX_ALLOWED_SLIPPAGE_PERCENT } from '../consts';
+import { isNativeTokenDenom } from '../utils';
 
 export function useBalances({ refetchInterval }: { refetchInterval?: number } = {}) {
   const { sourceAccount, injectiveAddress, osmosisAddress, neutronAddress } = useAccounts();
@@ -70,7 +71,8 @@ export function useDepositTokenBalances(options?: { refetchInterval?: number }) 
       })
       .flat()
       // TODO: log when there are no decimals? this shouldnt happen
-      .filter((balance) => balance.decimals);
+      .filter((balance) => balance.decimals)
+      .filter((balance) => !isNativeTokenDenom(balance.denom)); // No routes for native tokens to USDC.inj
 
     const [unsortedWithBalances, unsortedWithoutBalances] = partition(
       allBalances,
