@@ -1116,7 +1116,7 @@ export const notificationTypes: NotificationTypeConfig[] = [
                   <Icon iconName={IconName.Signal} size="1.25rem" tw="text-color-success" />
                 ),
                 title: stringGetter({ key: STRING_KEYS.DEPOSIT_DETECTED_TITLE }),
-                body: stringGetter({ key: STRING_KEYS.DEPOSIT_DETECTED_BODY }),
+                body: 'Your deposit will arrive in ~20 minutes.', // TODO: localize
                 toastSensitivity: 'foreground',
                 actionDescription: stringGetter({ key: STRING_KEYS.VIEW_TRANSACTION }),
                 renderActionSlot: () => {

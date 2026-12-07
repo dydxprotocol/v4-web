@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 
 import styled from 'styled-components';
-import { avalanche, mainnet, polygon } from 'viem/chains';
+import { avalanche, polygon } from 'viem/chains';
 
 import { AlertType } from '@/constants/alerts';
 import { AnalyticsEvents } from '@/constants/analytics';
@@ -37,7 +37,6 @@ import { DepositNetworkSelect } from './DepositNetworkSelect';
 
 const MIN_DEPOSIT = 20;
 const MAX_DEPOSIT = 100_000;
-const ETH_MIN_INSTANT_DEPOSIT = 50;
 
 export const DepositAddressDialog = ({ setIsOpen }: DialogProps<DepositDialog2Props>) => {
   const [selectedChain, setSelectedChain] = useState('1');
@@ -105,22 +104,14 @@ export const DepositAddressDialog = ({ setIsOpen }: DialogProps<DepositDialog2Pr
   const { decimal: decimalSeparator, group: groupSeparator } = useLocaleSeparators();
   const selectedLocale = useAppSelector(getSelectedLocale);
 
-  const isUsdcOnly = CHAIN_INFO[selectedChain]?.gasDenom !== 'ETH';
-
   const supportedAssets = useMemo(() => {
-    if (isUsdcOnly) {
-      return [{ icon: ASSET_ICON_MAP.USDC, name: 'USDC' }];
-    }
-    return [
-      { icon: ASSET_ICON_MAP.ETH, name: 'ETH' },
-      { icon: ASSET_ICON_MAP.USDC, name: 'USDC' },
-    ];
-  }, [isUsdcOnly]);
+    return [{ icon: ASSET_ICON_MAP.USDC, name: 'USDC' }];
+  }, []);
 
   const warningMessage = useMemo(() => {
     const chainName = CHAIN_INFO[selectedChain]?.name;
 
-    const assets = isUsdcOnly ? 'USDC' : `USDC ${stringGetter({ key: STRING_KEYS.OR })} ETH`;
+    const assets = 'USDC';
 
     const warningMessageParams = calc(() => {
       const maxDeposit = formatNumberOutput(MAX_DEPOSIT, OutputType.CompactNumber, {
@@ -129,12 +120,6 @@ export const DepositAddressDialog = ({ setIsOpen }: DialogProps<DepositDialog2Pr
         selectedLocale,
       });
 
-      if (selectedChain === mainnet.id.toString()) {
-        return {
-          MIN_INSTANT_DEPOSIT: ETH_MIN_INSTANT_DEPOSIT,
-          MAX_DEPOSIT: maxDeposit,
-        };
-      }
       return {
         MIN_INSTANT_DEPOSIT: MIN_DEPOSIT,
         MAX_DEPOSIT: maxDeposit,
@@ -166,17 +151,10 @@ export const DepositAddressDialog = ({ setIsOpen }: DialogProps<DepositDialog2Pr
         </div>
       </AlertMessage>
     );
-  }, [selectedChain, isUsdcOnly, stringGetter, decimalSeparator, groupSeparator, selectedLocale]);
+  }, [selectedChain, stringGetter, decimalSeparator, groupSeparator, selectedLocale]);
 
-  const getAcceptedAssets = (id: string | number) => {
-    if (id === SOLANA_MAINNET_ID || id === avalanche.id) {
-      return stringGetter({ key: STRING_KEYS.ACCEPTS_ONLY_USDC });
-    }
-
-    return stringGetter({
-      key: STRING_KEYS.ACCEPTED_ASSETS_AND_USDC,
-      params: { ASSETS: CHAIN_INFO[id]?.gasDenom },
-    });
+  const getAcceptedAssets = (_id: string | number) => {
+    return stringGetter({ key: STRING_KEYS.ACCEPTS_ONLY_USDC });
   };
 
   useLayoutEffect(() => {
