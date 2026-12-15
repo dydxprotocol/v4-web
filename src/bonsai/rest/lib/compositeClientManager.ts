@@ -1,8 +1,6 @@
 import { createStoreEffect } from '@/bonsai/lib/createStoreEffect';
-import { getLazyStargateClient } from '@/bonsai/lib/lazyDynamicLibs';
 import { ResourceCacheManager } from '@/bonsai/lib/resourceCacheManager';
 import { logBonsaiError, logBonsaiInfo } from '@/bonsai/logs';
-import { type StargateClient } from '@cosmjs/stargate';
 import type { CompositeClient, IndexerClient } from '@dydxprotocol/v4-client-js';
 import { weakMapMemoize } from 'reselect';
 
@@ -34,12 +32,11 @@ export type CompositeClientWrapper = {
   dead?: boolean;
   // makes dead
   tearDown: () => void;
-  // only really refreshes the composite and noble clients
+  // only really refreshes the composite client
   refreshConnections: () => void;
 
   compositeClient: ClientState<CompositeClient>;
   indexer: ClientState<IndexerClient>;
-  nobleClient: ClientState<StargateClient>;
 };
 
 function makeCompositeClient({
@@ -102,10 +99,6 @@ function makeCompositeClient({
     return compositeClient;
   }
 
-  async function initializeNobleClient() {
-    return (await getLazyStargateClient()).connect(networkConfig.endpoints.nobleValidator);
-  }
-
   async function initializeIndexerClient() {
     return new (await getLazyIndexerClient())(await getIndexerConfig());
   }
@@ -113,7 +106,6 @@ function makeCompositeClient({
   const clientWrapper = initializeClientWrapper(dispatch, network, {
     compositeClient: initializeCompositeClient,
     indexer: initializeIndexerClient,
-    nobleClient: initializeNobleClient,
   });
 
   return clientWrapper;
@@ -230,7 +222,6 @@ function initializeClientWrapper(
   loads: {
     compositeClient: () => Promise<CompositeClient>;
     indexer: () => Promise<IndexerClient>;
-    nobleClient: () => Promise<StargateClient>;
   }
 ) {
   dispatch(
@@ -239,7 +230,6 @@ function initializeClientWrapper(
       stateToMerge: {
         compositeClientReady: false,
         indexerClientReady: false,
-        nobleClientReady: false,
       },
     })
   );
@@ -286,33 +276,12 @@ function initializeClientWrapper(
       );
     },
   });
-  const nobleClient = makeClientManager({
-    load: loads.nobleClient,
-    onSuccess: () =>
-      dispatch(
-        setNetworkStateRaw({
-          networkId: network,
-          stateToMerge: { nobleClientReady: true },
-        })
-      ),
-    onError: (e) => {
-      logBonsaiError('CompositeClientManager', 'error initializing noble client', { error: e });
-      dispatch(
-        setNetworkStateRaw({
-          networkId: network,
-          stateToMerge: { nobleClientReady: false, errorInitializing: true },
-        })
-      );
-    },
-  });
-
-  const clients = [compositeClient, indexer, nobleClient];
+  const clients = [compositeClient, indexer];
 
   const clientWrapper: CompositeClientWrapper = {
     dead: false,
     compositeClient: compositeClient.clientState,
     indexer: indexer.clientState,
-    nobleClient: nobleClient.clientState,
     tearDown: () => {
       clientWrapper.dead = true;
       clients.forEach((c) => c.tearDown());
@@ -322,7 +291,6 @@ function initializeClientWrapper(
           stateToMerge: {
             compositeClientReady: false,
             indexerClientReady: false,
-            nobleClientReady: false,
           },
         })
       );
