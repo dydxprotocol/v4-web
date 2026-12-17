@@ -22,7 +22,12 @@ import { formatNumberOutput, OutputType } from '@/components/Output';
 
 import { useAppDispatch, useAppSelector } from '@/state/appTypes';
 import { getSelectedLocale } from '@/state/localizationSelectors';
-import { updateWithdraw, Withdraw, WithdrawSubtransaction } from '@/state/transfers';
+import {
+  ArcusMigrationInfo,
+  updateWithdraw,
+  Withdraw,
+  WithdrawSubtransaction,
+} from '@/state/transfers';
 
 import { track } from '@/lib/analytics/analytics';
 import { AttemptBigNumber } from '@/lib/numbers';
@@ -64,39 +69,46 @@ export function useWithdrawStep({
   } = useAccounts();
   const [isLoading, setIsLoading] = useState(false);
 
-  const userAddresses: UserAddress[] | undefined = useMemo(() => {
-    const lastChainId = withdrawRoute?.requiredChainAddresses.at(-1);
+  const getUserAddresses = useCallback(
+    (destination: string): UserAddress[] | undefined => {
+      const lastChainId = withdrawRoute?.requiredChainAddresses.at(-1);
 
-    if (
-      destinationAddress.trim() === '' ||
-      dydxAddress == null ||
-      withdrawRoute == null ||
-      lastChainId == null ||
-      !isValidWithdrawalAddress(destinationAddress, lastChainId)
-    ) {
-      return undefined;
-    }
+      if (
+        destination.trim() === '' ||
+        dydxAddress == null ||
+        withdrawRoute == null ||
+        lastChainId == null ||
+        !isValidWithdrawalAddress(destination, lastChainId)
+      ) {
+        return undefined;
+      }
 
-    return getUserAddressesForRoute(
-      withdrawRoute,
-      sourceAccount,
+      return getUserAddressesForRoute(
+        withdrawRoute,
+        sourceAccount,
+        nobleAddress,
+        injectiveAddress,
+        dydxAddress,
+        osmosisAddress,
+        neutronAddress,
+        destination
+      );
+    },
+    [
+      dydxAddress,
+      neutronAddress,
       nobleAddress,
       injectiveAddress,
-      dydxAddress,
       osmosisAddress,
-      neutronAddress,
-      destinationAddress
-    );
-  }, [
-    dydxAddress,
-    neutronAddress,
-    nobleAddress,
-    injectiveAddress,
-    osmosisAddress,
-    sourceAccount,
-    withdrawRoute,
-    destinationAddress,
-  ]);
+      sourceAccount,
+      withdrawRoute,
+    ]
+  );
+
+  const userAddresses: UserAddress[] | undefined = useMemo(
+    () => getUserAddresses(destinationAddress),
+    [getUserAddresses, destinationAddress]
+  );
 
   const getCosmosSigner = useCallback(
     async (chainID: string) => {
@@ -115,11 +127,24 @@ export function useWithdrawStep({
     [localDydxWallet, localInjectiveWallet]
   );
 
-  const executeWithdraw = async () => {
+  /**
+   * Signs and sends the withdrawal. With no options it goes to the hook's `destinationAddress`.
+   *
+   * `options.destinationAddress` sends it to that address instead, for a destination that is
+   * only known at the moment of sending. `options.arcusMigration` is recorded on the withdrawal.
+   */
+  const executeWithdraw = async (options?: {
+    destinationAddress?: string;
+    arcusMigration?: ArcusMigrationInfo;
+  }) => {
     try {
       setIsLoading(true);
+      const routeUserAddresses =
+        options?.destinationAddress != null
+          ? getUserAddresses(options.destinationAddress)
+          : userAddresses;
       if (!withdrawRoute) throw new Error('No route found');
-      if (!userAddresses) throw new Error('No user addresses found');
+      if (!routeUserAddresses) throw new Error('No user addresses found');
       if (!localDydxWallet || !localInjectiveWallet || !dydxAddress) {
         throw new Error('No local wallets found');
       }
@@ -137,7 +162,7 @@ export function useWithdrawStep({
       await skipClient.executeRoute({
         getCosmosSigner,
         route: withdrawRoute,
-        userAddresses,
+        userAddresses: routeUserAddresses,
         appendCosmosMsgs: {
           [withdrawRoute.sourceAssetChainId]: [
             {
@@ -185,6 +210,7 @@ export function useWithdrawStep({
               transferAssetRelease: null,
               txHash,
               skipExplorerLink,
+              ...(options?.arcusMigration && { arcusMigration: options.arcusMigration }),
             };
             logBonsaiInfo('withdrawHooks', 'withdraw tx submitted', {
               withdrawId,

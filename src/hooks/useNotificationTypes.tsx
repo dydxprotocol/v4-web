@@ -61,6 +61,7 @@ import {
 } from '@/state/localOrdersSelectors';
 import { getSelectedLocale } from '@/state/localizationSelectors';
 import { getCustomNotifications } from '@/state/notificationsSelectors';
+import { isWithdraw } from '@/state/transfers';
 import { selectTransfersByAddress } from '@/state/transfersSelectors';
 import {
   getIsInjectiveAutoSweepActive,
@@ -341,7 +342,14 @@ export const notificationTypes: NotificationTypeConfig[] = [
           let body: string = '';
           let title: string = '';
 
-          if (type === 'withdraw') {
+          if (isWithdraw(transfer) && transfer.arcusMigration != null) {
+            // A withdrawal that moves funds to Arcus. "Success" is the funds reaching the Arcus
+            // deposit address, from where they are credited to the Arcus account.
+            title = 'Migration to Arcus';
+            body = isSuccess
+              ? `Your transfer of ${finalAmount} has been sent to Arcus.`
+              : `Your transfer of ${finalAmount} is on its way to Arcus.`;
+          } else if (type === 'withdraw') {
             title = stringGetter({
               key: isSuccess ? STRING_KEYS.WITHDRAW : STRING_KEYS.WITHDRAW_IN_PROGRESS,
             });

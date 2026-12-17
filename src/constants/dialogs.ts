@@ -17,6 +17,7 @@ export type AcknowledgeTermsDialogProps = {};
 export type AdjustIsolatedMarginDialogProps = {
   positionId: SubaccountPosition['uniqueId'];
 };
+export type ArcusMigrationDialogProps = {};
 export type CheckEmailDialogProps = {
   userEmail: string;
   onClose?: () => void;
@@ -130,6 +131,7 @@ export const DialogTypes = unionize(
   {
     AcknowledgeTerms: ofType<AcknowledgeTermsDialogProps>(),
     AdjustIsolatedMargin: ofType<AdjustIsolatedMarginDialogProps>(),
+    ArcusMigration: ofType<ArcusMigrationDialogProps>(),
     CancelAllOrdersConfirmation: ofType<CancelAllOrdersConfirmationDialogProps>(),
     CancelOrphanedTriggers: ofType<CancelOrphanedTriggersDialogProps>(),
     CancelPendingOrders: ofType<CancelPendingOrdersDialogProps>(),
