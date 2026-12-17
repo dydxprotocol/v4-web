@@ -2,7 +2,7 @@ import type { PayloadAction } from '@reduxjs/toolkit';
 import { createSlice } from '@reduxjs/toolkit';
 
 import { WalletInfo, WalletNetworkType } from '@/constants/wallets';
-import { TurnkeyEmailOnboardingData, TurnkeyWallet } from '@/types/turnkey';
+import { TurnkeyWallet } from '@/types/turnkey';
 
 export type SourceAccount = {
   address?: string;
@@ -19,7 +19,6 @@ export interface WalletState {
     solanaAddress?: string;
     subaccountNumber?: number;
   };
-  turnkeyEmailOnboardingData?: TurnkeyEmailOnboardingData;
   turnkeyPrimaryWallet?: TurnkeyWallet;
 }
 
@@ -34,7 +33,6 @@ const initialState: WalletState = {
     address: undefined,
     subaccountNumber: 0,
   },
-  turnkeyEmailOnboardingData: undefined,
   turnkeyPrimaryWallet: undefined,
 };
 
@@ -79,12 +77,6 @@ export const walletSlice = createSlice({
       }: PayloadAction<{ address?: string; solanaAddress?: string; subaccountNumber?: number }>
     ) => {
       state.localWallet = payload;
-    },
-    setTurnkeyEmailOnboardingData: (state, action: PayloadAction<TurnkeyEmailOnboardingData>) => {
-      state.turnkeyEmailOnboardingData = action.payload;
-    },
-    clearTurnkeyEmailOnboardingData: (state) => {
-      state.turnkeyEmailOnboardingData = undefined;
     },
     setTurnkeyPrimaryWallet: (state, action: PayloadAction<TurnkeyWallet>) => {
       state.turnkeyPrimaryWallet = action.payload;
@@ -148,8 +140,6 @@ export const {
   clearSavedEncryptedSignature,
   clearSourceAccount,
   setLocalWallet,
-  setTurnkeyEmailOnboardingData,
-  clearTurnkeyEmailOnboardingData,
   setTurnkeyPrimaryWallet,
   clearTurnkeyPrimaryWallet,
 } = walletSlice.actions;

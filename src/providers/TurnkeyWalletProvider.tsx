@@ -23,11 +23,7 @@ import {
   setSavedEncryptedSignature,
   setTurnkeyPrimaryWallet,
 } from '@/state/wallet';
-import {
-  getSourceAccount,
-  getTurnkeyEmailOnboardingData,
-  getTurnkeyPrimaryWallet,
-} from '@/state/walletSelectors';
+import { getSourceAccount, getTurnkeyPrimaryWallet } from '@/state/walletSelectors';
 
 import { getWalletsWithAccountsFromClient } from '@/lib/turnkey/turnkeyUtils';
 
@@ -45,7 +41,7 @@ export const useTurnkeyWallet = () => useContext(TurnkeyWalletContext)!;
 
 const useTurnkeyWalletContext = () => {
   const dispatch = useAppDispatch();
-  const { turnkey, indexedDbClient, authIframeClient } = useTurnkey();
+  const { turnkey, indexedDbClient } = useTurnkey();
 
   const [turnkeyUser, setTurnkeyUser] = useState<UserSession>();
   const [turnkeyWallets, setTurnkeyWallets] = useState<TurnkeyWallet[]>();
@@ -100,27 +96,6 @@ const useTurnkeyWalletContext = () => {
     (salt: string) => getSignTypedDataForTurnkey({ selectedDydxChainId, salt }),
     [selectedDydxChainId]
   );
-
-  /* ----------------------------- AuthIframeClient ----------------------------- */
-
-  const [embeddedPublicKey, setEmbeddedPublicKey] = useState<string | null>();
-  const turnkeyEmailOnboardingData = useAppSelector(getTurnkeyEmailOnboardingData);
-
-  const initAuthIframeClient = useCallback(async () => {
-    const authIframeEmbeddedPublicKey = await authIframeClient?.getEmbeddedPublicKey();
-    setEmbeddedPublicKey(authIframeEmbeddedPublicKey);
-  }, [authIframeClient]);
-
-  useEffect(() => {
-    initAuthIframeClient();
-  }, [initAuthIframeClient]);
-
-  const resetAuthIframeClientKey = useCallback(async () => {
-    let authIframeEmbeddedPublicKey = await authIframeClient?.getEmbeddedPublicKey();
-    await authIframeClient?.clearEmbeddedKey();
-    authIframeEmbeddedPublicKey = await authIframeClient?.initEmbeddedKey();
-    setEmbeddedPublicKey(authIframeEmbeddedPublicKey);
-  }, [authIframeClient]);
 
   /* ----------------------------- Onboarding Functions ----------------------------- */
   const fetchUser = useCallback(
@@ -197,7 +172,7 @@ const useTurnkeyWalletContext = () => {
       setWalletFromSignature,
       tkClient,
     }: {
-      salt?: string;
+      salt: string;
       setWalletFromSignature: (signature: string) => Promise<string | undefined>;
       tkClient?: TurnkeyIndexedDbClient;
     }) => {
@@ -215,13 +190,11 @@ const useTurnkeyWalletContext = () => {
         throw new Error('TK client is not available');
       }
 
-      const saltToUse = salt ?? turnkeyEmailOnboardingData?.salt;
-
-      if (!saltToUse) {
+      if (!salt) {
         throw new Error('Salt is not available');
       }
 
-      const typedData = getTypedDataForOnboardingTurnkey(saltToUse);
+      const typedData = getTypedDataForOnboardingTurnkey(salt);
       const digest = hashTypedData(typedData);
 
       const response = await tkClient.signRawPayload({
@@ -244,13 +217,7 @@ const useTurnkeyWalletContext = () => {
       const dydxAddress = await setWalletFromSignature(signature);
       return dydxAddress;
     },
-    [
-      dispatch,
-      turnkeyEmailOnboardingData,
-      primaryTurnkeyWallet,
-      getPrimaryUserWallets,
-      getTypedDataForOnboardingTurnkey,
-    ]
+    [dispatch, primaryTurnkeyWallet, getPrimaryUserWallets, getTypedDataForOnboardingTurnkey]
   );
 
   const getUploadAddressPayload = useCallback(
@@ -312,7 +279,6 @@ const useTurnkeyWalletContext = () => {
       if (walletInfo?.connectorType === ConnectorType.Turnkey) {
         await turnkey?.logout();
         clearTurnkeyState();
-        await resetAuthIframeClientKey();
         await indexedDbClient?.clear();
         await initClient();
       }
@@ -323,20 +289,12 @@ const useTurnkeyWalletContext = () => {
         error
       );
     }
-  }, [
-    clearTurnkeyState,
-    indexedDbClient,
-    initClient,
-    resetAuthIframeClientKey,
-    turnkey,
-    walletInfo,
-  ]);
+  }, [clearTurnkeyState, indexedDbClient, initClient, turnkey, walletInfo]);
 
   /* ----------------------------- Return ----------------------------- */
   return {
     turnkeyWallets,
     primaryTurnkeyWallet,
-    embeddedPublicKey,
     targetPublicKeys,
     isNewTurnkeyUser,
 

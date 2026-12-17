@@ -46,15 +46,34 @@ export const parseTurnkeyError = (
     };
   }
 
+  // The code entered was not accepted. Turnkey gives one answer for a wrong code and for one
+  // entered too late ("the OTP code has either expired or is invalid"), so they cannot be told
+  // apart here.
   if (
-    message.includes('unable to decrypt bundle using embedded key') ||
-    message.includes('Organization ID is not available') ||
-    message.includes('Unauthenticated desc') ||
-    message.includes('Organization ID was not found') ||
-    message.includes('could not find public key in organization')
+    message.includes('OTP code has either expired or is invalid') ||
+    message.includes('Invalid OTP code')
   ) {
     return {
-      errorMessage: stringGetter({ key: STRING_KEYS.INVALID_TURNKEY_EMAIL_LINK }),
+      errorMessage: stringGetter({ key: STRING_KEYS.INVALID_CODE }),
+      shouldLog: false,
+    };
+  }
+
+  // The token a correct code was exchanged for was used too late
+  if (message.includes('OTP') && /expired/i.test(message)) {
+    return {
+      errorMessage: stringGetter({ key: STRING_KEYS.EXPIRED }),
+      shouldLog: false,
+    };
+  }
+
+  // Too many requests to the indexer, or too many codes requested from Turnkey
+  if (
+    message.includes('Too many requests') ||
+    message.includes('Max number of OTPs have been initiated')
+  ) {
+    return {
+      errorMessage: stringGetter({ key: STRING_KEYS.ERROR_MANY_REQUESTS }),
       shouldLog: false,
     };
   }

@@ -38,7 +38,4 @@ export const getTurnkeyDepositPolicyNeedsSignIn = (state: RootState) =>
 export const getIsInjectiveAutoSweepActive = (state: RootState) =>
   state.walletEphemeral.injectiveAutoSweepActive;
 
-export const getTurnkeyEmailOnboardingData = (state: RootState) =>
-  state.wallet.turnkeyEmailOnboardingData;
-
 export const getTurnkeyPrimaryWallet = (state: RootState) => state.wallet.turnkeyPrimaryWallet;

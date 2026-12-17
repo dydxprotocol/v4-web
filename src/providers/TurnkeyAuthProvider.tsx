@@ -1,23 +1,23 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 
 import { logBonsaiError, logBonsaiInfo } from '@/bonsai/logs';
 import { selectIndexerUrl } from '@/bonsai/socketSelectors';
 import { useMutation } from '@tanstack/react-query';
+import { encryptOtpCodeToBundle } from '@turnkey/crypto';
 import { TurnkeyIndexedDbClient } from '@turnkey/sdk-browser';
 import { useTurnkey } from '@turnkey/sdk-react';
 import { jwtDecode } from 'jwt-decode';
-import { useSearchParams } from 'react-router-dom';
 
 import { AnalyticsEvents, AnalyticsUserProperties } from '@/constants/analytics';
 import { DialogTypes } from '@/constants/dialogs';
-import { STRING_KEYS } from '@/constants/localization';
 import { ConnectorType, WalletType } from '@/constants/wallets';
 import {
   GoogleIdTokenPayload,
   LoginMethod,
   SignInBody,
-  TurnkeyEmailResponse,
-  TurnkeyOAuthResponse,
+  TurnkeyOtpInitResponse,
+  TurnkeyOtpVerifyResponse,
+  TurnkeySessionResponse,
 } from '@/types/turnkey';
 
 import { useAccounts } from '@/hooks/useAccounts';
@@ -25,11 +25,16 @@ import { useStringGetter } from '@/hooks/useStringGetter';
 
 import { appQueryClient } from '@/state/appQueryClient';
 import { useAppDispatch, useAppSelector } from '@/state/appTypes';
-import { forceOpenDialog, openDialog } from '@/state/dialogs';
-import { setTurnkeyEmailOnboardingData, setWalletInfo } from '@/state/wallet';
-import { getSourceAccount, getTurnkeyEmailOnboardingData } from '@/state/walletSelectors';
+import { forceOpenDialog } from '@/state/dialogs';
+import { setWalletInfo } from '@/state/wallet';
+import { getSourceAccount } from '@/state/walletSelectors';
 
 import { identify, track } from '@/lib/analytics/analytics';
+import {
+  buildOtpLoginBody,
+  generateOtpVerificationKey,
+  OtpVerificationKey,
+} from '@/lib/turnkey/emailOtp';
 import { parseTurnkeyError } from '@/lib/turnkey/turnkeyUtils';
 
 import { useTurnkeyWallet } from './TurnkeyWalletProvider';
@@ -58,6 +63,35 @@ type SignInParams =
       loginMethod: LoginMethod.Passkey;
     };
 
+// One emailed code and what it takes to redeem it. Kept and replaced as a whole, so that a code
+// is only ever checked against the request and the key it was issued for.
+type EmailOtpAttempt = {
+  // Orders the attempts, so that a slow response cannot replace a newer code
+  requestId: number;
+  otpId: string;
+  otpEncryptionTargetBundle: string;
+  verificationKey: OtpVerificationKey;
+};
+
+/** POSTs to one of the indexer's Turnkey endpoints and throws the errors it answers with. */
+async function postTurnkeyRequest<T>(url: string, body: string): Promise<T> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body,
+  }).then((res) => res.json());
+
+  if (response.errors && Array.isArray(response.errors)) {
+    const errorMsg = response.errors.map((e: { msg: string }) => e.msg).join(', ');
+    throw new Error(`Backend Error: ${errorMsg}`);
+  }
+
+  return response;
+}
+
 export const TurnkeyAuthProvider = ({ ...props }) => (
   <TurnkeyAuthContext.Provider value={useTurnkeyAuthContext()} {...props} />
 );
@@ -69,17 +103,14 @@ const useTurnkeyAuthContext = () => {
   const stringGetter = useStringGetter();
   const indexerUrl = useAppSelector(selectIndexerUrl);
   const sourceAccount = useAppSelector(getSourceAccount);
-  const { indexedDbClient, authIframeClient } = useTurnkey();
-  const { dydxAddress: connectedDydxAddress, setWalletFromSignature, selectWallet } = useAccounts();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [emailToken, setEmailToken] = useState<string>();
+  const { indexedDbClient } = useTurnkey();
+  const { setWalletFromSignature, selectWallet } = useAccounts();
   const [emailSignInError, setEmailSignInError] = useState<string>();
   const [emailSignInStatus, setEmailSignInStatus] = useState<
     'idle' | 'loading' | 'success' | 'error'
   >('idle');
 
   const {
-    embeddedPublicKey,
     endTurnkeySession,
     setIsNewTurnkeyUser,
     onboardDydx,
@@ -169,30 +200,26 @@ const useTurnkeyAuthContext = () => {
         })
       );
 
-      track(
-        AnalyticsEvents.TurnkeyLoginInitiated({
-          signinMethod: providerName ?? 'email',
-        })
-      );
+      // An email sign-in gets here with its code already verified, and has only to log in. It
+      // was tracked as initiated when the code was sent.
+      const isEmailOtpLogin = loginMethod === LoginMethod.Email;
+
+      if (!isEmailOtpLogin) {
+        track(
+          AnalyticsEvents.TurnkeyLoginInitiated({
+            signinMethod: providerName ?? 'email',
+          })
+        );
+      }
 
       if (loginMethod === LoginMethod.OAuth) {
         dispatch(forceOpenDialog(DialogTypes.EmailSignInStatus({})));
       }
 
-      const response = await fetch(`${indexerUrl}/v4/turnkey/signin`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body,
-      }).then((res) => res.json());
-
-      if (response.errors && Array.isArray(response.errors)) {
-        // Handle API-reported errors
-        const errorMsg = response.errors.map((e: { msg: string }) => e.msg).join(', ');
-        throw new Error(`Backend Error: ${errorMsg}`);
-      }
+      const endpoint = isEmailOtpLogin ? 'otp/login' : 'signin';
+      const response = await postTurnkeyRequest<
+        TurnkeySessionResponse & { alreadyExists?: boolean }
+      >(`${indexerUrl}/v4/turnkey/${endpoint}`, body);
 
       if (response.dydxAddress === '') {
         setIsNewTurnkeyUser(true);
@@ -207,15 +234,11 @@ const useTurnkeyAuthContext = () => {
 
       switch (loginMethod) {
         case LoginMethod.OAuth:
-          handleOauthResponse({ response });
+          handleSessionResponse({ response });
           break;
         case LoginMethod.Email:
-          if (!userEmail) {
-            throw new Error('No userEmail provided');
-          }
-
-          handleEmailResponse({ userEmail, response });
-          setEmailSignInStatus('idle');
+          // Awaited, so that a failure to onboard is shown as a failed sign-in
+          await handleSessionResponse({ response });
           break;
         case LoginMethod.Passkey: // TODO: handle passkey response
         default:
@@ -258,6 +281,12 @@ const useTurnkeyAuthContext = () => {
             signinMethod: providerName,
           })
         );
+      } else if (variables.loginMethod === LoginMethod.Email) {
+        track(
+          AnalyticsEvents.TurnkeyLoginCompleted({
+            signinMethod: 'email',
+          })
+        );
       }
     },
   });
@@ -297,8 +326,12 @@ const useTurnkeyAuthContext = () => {
     [sendSignInRequest, targetPublicKeys]
   );
 
-  const handleOauthResponse = useCallback(
-    async ({ response }: { response: TurnkeyOAuthResponse }) => {
+  /**
+   * Finishes a sign-in from the session the backend returned for it, which is the same whether
+   * the user signed in with OAuth or with an emailed code.
+   */
+  const handleSessionResponse = useCallback(
+    async ({ response }: { response: TurnkeySessionResponse }) => {
       const { session, salt, dydxAddress: uploadedDydxAddress } = response;
       if (session == null) {
         throw new Error('useTurnkeyAuth: No session found');
@@ -334,44 +367,87 @@ const useTurnkeyAuthContext = () => {
 
   /* ----------------------------- Email Sign In ----------------------------- */
 
-  const handleEmailResponse = useCallback(
-    async ({ response, userEmail }: { response: TurnkeyEmailResponse; userEmail: string }) => {
-      const { salt, organizationId, userId, dydxAddress: dydxAddressFromResponse } = response;
+  const emailOtpAttemptRef = useRef<EmailOtpAttempt>();
+  const emailOtpRequestCountRef = useRef(0);
 
-      if (!salt) {
-        throw new Error('No salt provided in response');
-      }
-      if (!organizationId) {
-        throw new Error('No organizationId provided in response');
-      }
-      if (!userId) {
-        throw new Error('No userId provided in response');
-      }
-
-      // Store the Turnkey email onboarding data in local storage.
-      // This data will be used after the user clicks the Magic link in their email.
-      dispatch(
-        setTurnkeyEmailOnboardingData({
-          salt,
-          organizationId,
-          userId,
-          userEmail,
-          dydxAddress: dydxAddressFromResponse,
+  const onEmailOtpError = useCallback(
+    (error: Error, logMessage: string) => {
+      track(
+        AnalyticsEvents.TurnkeyLoginError({
+          signinMethod: 'email',
+          error: error.message,
         })
       );
+
+      if (parseTurnkeyError(error.message, stringGetter).shouldLog) {
+        logBonsaiError('TurnkeyOnboarding', logMessage, { error });
+      }
     },
-    [dispatch]
+    [stringGetter]
   );
 
-  const turnkeyEmailOnboardingData = useAppSelector(getTurnkeyEmailOnboardingData);
+  /**
+   * Emails the user a code to sign in with, POST /v4/turnkey/otp/init. Also what Resend does:
+   * the new code takes the place of the last one.
+   *
+   * @throws if no code was sent. A code sent earlier can then still be entered.
+   */
+  const sendEmailOtp = useCallback(
+    async ({ userEmail }: { userEmail: string }) => {
+      emailOtpRequestCountRef.current += 1;
+      const requestId = emailOtpRequestCountRef.current;
 
-  const handleEmailMagicLink = useCallback(
-    async ({ token }: { token: string }) => {
+      track(
+        AnalyticsEvents.TurnkeyLoginInitiated({
+          signinMethod: 'email',
+        })
+      );
+
       try {
-        setEmailSignInStatus('loading');
+        const [verificationKey, { otpId, otpEncryptionTargetBundle }] = await Promise.all([
+          generateOtpVerificationKey(),
+          postTurnkeyRequest<TurnkeyOtpInitResponse>(
+            `${indexerUrl}/v4/turnkey/otp/init`,
+            JSON.stringify({ userEmail })
+          ),
+        ]);
 
-        if (authIframeClient == null || indexedDbClient == null) {
-          throw new Error('cannot initialize auth without an iframe');
+        if (!otpId || !otpEncryptionTargetBundle) {
+          throw new Error('No email code was issued');
+        }
+
+        if (requestId > (emailOtpAttemptRef.current?.requestId ?? 0)) {
+          emailOtpAttemptRef.current = {
+            requestId,
+            otpId,
+            otpEncryptionTargetBundle,
+            verificationKey,
+          };
+        }
+      } catch (error) {
+        onEmailOtpError(error, 'Error sending email code');
+        throw error;
+      }
+    },
+    [indexerUrl, onEmailOtpError]
+  );
+
+  /**
+   * Checks the code the user entered, POST /v4/turnkey/otp/verify, and starts the sign-in if it
+   * is the right one. The code goes to the backend encrypted to Turnkey, which alone can read it.
+   *
+   * Resolves once the code is accepted. The sign-in then carries on by itself, reporting through
+   * `emailSignInStatus` and `emailSignInError`.
+   *
+   * @throws if the code is not accepted, which includes a wrong and an expired code.
+   */
+  const verifyEmailOtp = useCallback(
+    async ({ otpCode }: { otpCode: string }) => {
+      const attempt = emailOtpAttemptRef.current;
+
+      try {
+        if (attempt == null) {
+          throw new Error('No email code to verify');
         }
 
         const { publicKeyCompressed } = targetPublicKeys ?? {};
@@ -380,198 +456,49 @@ const useTurnkeyAuthContext = () => {
           throw new Error('No public key found');
         }
 
-        const { organizationId, dydxAddress: uploadedDydxAddress } =
-          turnkeyEmailOnboardingData ?? {};
-
-        if (!organizationId) {
-          throw new Error('Organization ID was not found');
-        }
-
-        await authIframeClient.injectCredentialBundle(token);
-
-        const sessionResponse = await authIframeClient.stampLogin({
-          publicKey: publicKeyCompressed,
-          organizationId,
-        });
-
-        const { session } = sessionResponse;
-
-        if (!session) {
-          throw new Error('No session found');
-        }
-
-        await indexedDbClient.loginWithSession(session);
-        const derivedDydxAddress = await onboardDydx({
-          setWalletFromSignature,
-          tkClient: indexedDbClient,
-        });
-
-        if (derivedDydxAddress && uploadedDydxAddress === '') {
-          try {
-            await uploadAddress({ tkClient: indexedDbClient, dydxAddress: derivedDydxAddress });
-          } catch (uploadAddressError) {
-            if (
-              uploadAddressError instanceof Error &&
-              !uploadAddressError.message.includes('Dydx address already uploaded')
-            ) {
-              throw uploadAddressError;
-            }
-          }
-        }
-
-        setEmailSignInStatus('success');
-
-        track(
-          AnalyticsEvents.TurnkeyLoginCompleted({
-            signinMethod: 'email',
-          })
-        );
-      } catch (error) {
-        track(
-          AnalyticsEvents.TurnkeyLoginError({
-            signinMethod: 'email',
-            error: error.message,
-          })
+        const encryptedOtpBundle = await encryptOtpCodeToBundle(
+          otpCode,
+          attempt.otpEncryptionTargetBundle,
+          attempt.verificationKey.publicKey
         );
 
-        let errorMessage: string | undefined;
-
-        if (error instanceof Error) {
-          const { errorMessage: message, shouldLog } = parseTurnkeyError(
-            error.message,
-            stringGetter
+        const { verificationToken, userExists, email } =
+          await postTurnkeyRequest<TurnkeyOtpVerifyResponse>(
+            `${indexerUrl}/v4/turnkey/otp/verify`,
+            JSON.stringify({ otpId: attempt.otpId, encryptedOtpBundle })
           );
 
-          if (shouldLog) {
-            logBonsaiError('TurnkeyOnboarding', 'error handling email magic link', { error });
-          }
-
-          errorMessage = message;
-        } else {
-          logBonsaiError('TurnkeyOnboarding', 'error handling email magic link - unknown', {
-            error,
-          });
+        if (!verificationToken || !email) {
+          throw new Error('No verification token provided in response');
         }
 
-        setEmailSignInError(
-          errorMessage ??
-            stringGetter({
-              key: STRING_KEYS.SOMETHING_WENT_WRONG_WITH_MESSAGE,
-              params: { ERROR_MESSAGE: stringGetter({ key: STRING_KEYS.UNKNOWN_ERROR }) },
-            })
-        );
+        track(AnalyticsEvents.TurnkeyLoginEmailToken({}));
 
-        setEmailSignInStatus('error');
-      } finally {
-        // Clear token from state after it has been consumed
-        setEmailToken(undefined);
-        // Remove the token from the search params after it has been saved to state
-        searchParams.delete('token');
-        setSearchParams(searchParams);
-      }
-    },
-    [
-      authIframeClient,
-      indexedDbClient,
-      targetPublicKeys,
-      turnkeyEmailOnboardingData,
-      onboardDydx,
-      setWalletFromSignature,
-      searchParams,
-      setSearchParams,
-      stringGetter,
-      uploadAddress,
-    ]
-  );
-
-  const signInWithOtp = useCallback(
-    async ({ userEmail }: { userEmail: string }) => {
-      try {
-        if (authIframeClient == null) {
-          throw new Error('cannot initialize auth without an iframe');
-        }
-
-        if (embeddedPublicKey == null) {
-          throw new Error('No target public key found');
-        }
-
-        const inputBody: SignInBody = {
-          signinMethod: 'email',
-          userEmail,
-          targetPublicKey: embeddedPublicKey,
-          magicLink: globalThis.location.search
-            ? `${globalThis.location.href}&token`
-            : `${globalThis.location.href}?token`,
-        };
+        const body = await buildOtpLoginBody({
+          verificationToken,
+          userExists: userExists === true,
+          email,
+          sessionPublicKey: publicKeyCompressed,
+          verificationKey: attempt.verificationKey,
+        });
 
         sendSignInRequest({
-          body: JSON.stringify(inputBody),
+          body: JSON.stringify(body),
           loginMethod: LoginMethod.Email,
-          userEmail,
+          userEmail: email,
         });
       } catch (error) {
-        logBonsaiError('TurnkeyOnboarding', 'Error signing in with email', { error });
+        onEmailOtpError(error, 'Error verifying email code');
+        throw error;
       }
     },
-    [sendSignInRequest, authIframeClient, embeddedPublicKey]
+    [indexerUrl, onEmailOtpError, sendSignInRequest, targetPublicKeys]
   );
 
   const resetEmailSignInStatus = useCallback(() => {
-    searchParams.delete('token');
-    setSearchParams(searchParams);
-    setEmailToken(undefined);
     setEmailSignInStatus('idle');
     setEmailSignInError(undefined);
-  }, [searchParams, setSearchParams]);
-
-  /* ----------------------------- Side Effects ----------------------------- */
-
-  /**
-   * @description Side effect to handle email link containing a token.
-   * Kickstarts the onboarding process by saving the token and opening the EmailSignInStatus Dialog
-   */
-  useEffect(() => {
-    const turnkeyOnboardingToken = searchParams.get('token');
-    const hasEncryptedSignature = sourceAccount.encryptedSignature != null;
-
-    if (turnkeyOnboardingToken && connectedDydxAddress != null) {
-      searchParams.delete('token');
-      setSearchParams(searchParams);
-    } else if (turnkeyOnboardingToken && !hasEncryptedSignature) {
-      setEmailToken(turnkeyOnboardingToken);
-      dispatch(openDialog(DialogTypes.EmailSignInStatus({})));
-    }
-  }, [
-    searchParams,
-    dispatch,
-    sourceAccount,
-    connectedDydxAddress,
-    resetEmailSignInStatus,
-    setSearchParams,
-  ]);
-
-  /**
-   * @description Side effect triggered after the email token is saved to state.
-   * Triggers the onboarding process that manages the sign in status and attempts to sign the onboarding message.
-   */
-  useEffect(() => {
-    if (
-      emailToken &&
-      targetPublicKeys?.publicKey &&
-      authIframeClient &&
-      emailSignInStatus === 'idle'
-    ) {
-      track(AnalyticsEvents.TurnkeyLoginEmailToken({}));
-      logBonsaiInfo('TurnkeyOnboarding', 'Attempting to handle email magic link');
-      handleEmailMagicLink({ token: emailToken });
-    }
-  }, [
-    emailToken,
-    targetPublicKeys?.publicKey,
-    authIframeClient,
-    handleEmailMagicLink,
-    emailSignInStatus,
-  ]);
+  }, []);
 
   const needsAddressUpload = useMemo(() => {
     return (
@@ -591,7 +518,8 @@ const useTurnkeyAuthContext = () => {
     needsAddressUpload,
     isUploadingAddress,
     signInWithOauth,
-    signInWithOtp,
+    sendEmailOtp,
+    verifyEmailOtp,
     resetEmailSignInStatus,
   };
 };

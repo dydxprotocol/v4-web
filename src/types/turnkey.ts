@@ -47,39 +47,45 @@ export type GoogleIdTokenPayload = {
   email_verified?: boolean;
 };
 
-export type SignInBody =
-  | {
-      signinMethod: 'social' | 'passkey';
-      targetPublicKey: string;
-      provider: 'google' | 'apple';
-      oidcToken: string;
-      userEmail?: string;
-    }
-  | {
-      signinMethod: 'email';
-      targetPublicKey: string;
-      userEmail: string;
-      magicLink: string;
-    };
-
-export type TurnkeyEmailOnboardingData = {
-  salt: string;
-  organizationId: string;
-  userId: string;
-  userEmail: string;
-  dydxAddress?: string;
+export type SignInBody = {
+  signinMethod: 'social' | 'passkey';
+  targetPublicKey: string;
+  provider: 'google' | 'apple';
+  oidcToken: string;
+  userEmail?: string;
 };
 
-export type TurnkeyOAuthResponse = {
+// What a completed sign-in returns, whether by OAuth or by email code
+export type TurnkeySessionResponse = {
   session?: string;
   salt?: string;
   dydxAddress?: string;
 };
 
-export type TurnkeyEmailResponse = {
-  apiKeyId?: string;
-  userId?: string;
-  organizationId?: string;
-  salt?: string;
-  dydxAddress?: string;
+export type TurnkeyOtpInitResponse = {
+  otpId?: string;
+  otpEncryptionTargetBundle?: string;
+};
+
+export type TurnkeyOtpVerifyResponse = {
+  verificationToken?: string;
+  userExists?: boolean;
+  // The address the code was sent to, as the backend stores it
+  email?: string;
+};
+
+export type TurnkeyClientSignature = {
+  scheme: 'CLIENT_SIGNATURE_SCHEME_API_P256';
+  publicKey: string;
+  message: string;
+  signature: string;
+};
+
+export type TurnkeyOtpLoginBody = {
+  verificationToken: string;
+  // The key the session is issued to
+  publicKey: string;
+  clientSignature: TurnkeyClientSignature;
+  // Needed only when the email has no account yet, to approve creating one
+  signupClientSignature?: TurnkeyClientSignature;
 };
