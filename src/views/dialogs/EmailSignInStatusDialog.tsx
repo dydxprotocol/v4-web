@@ -1,10 +1,9 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { ButtonAction, ButtonShape, ButtonSize, ButtonType } from '@/constants/buttons';
 import { DialogTypes } from '@/constants/dialogs';
 import { STRING_KEYS } from '@/constants/localization';
 import { ConnectorType } from '@/constants/wallets';
-import { LoginMethod } from '@/types/turnkey';
 
 import { useStringGetter } from '@/hooks/useStringGetter';
 import { useTurnkeyAuth } from '@/providers/TurnkeyAuthProvider';
@@ -19,7 +18,7 @@ import { useAppDispatch, useAppSelector } from '@/state/appTypes';
 import { AppTheme } from '@/state/appUiConfigs';
 import { getAppTheme, getChartDotBackground } from '@/state/appUiConfigsSelectors';
 import { openDialog } from '@/state/dialogs';
-import { getSourceAccount, getTurnkeyEmailOnboardingData } from '@/state/walletSelectors';
+import { getSourceAccount } from '@/state/walletSelectors';
 
 import { calc } from '@/lib/do';
 import { sleep } from '@/lib/timeUtils';
@@ -39,16 +38,8 @@ export const EmailSignInStatusDialog = ({
   const isLightMode = appTheme === AppTheme.Light;
   const isTurnkey = walletInfo?.connectorType === ConnectorType.Turnkey;
   const chartDotBackground = useAppSelector(getChartDotBackground);
-  const turnkeyEmailOnboardingData = useAppSelector(getTurnkeyEmailOnboardingData);
-  const hasNoUploadedAddress =
-    walletInfo?.connectorType === ConnectorType.Turnkey &&
-    walletInfo.loginMethod === LoginMethod.Email &&
-    !turnkeyEmailOnboardingData?.dydxAddress;
-
-  // Use cached turnkeyEmailOnboardingData to determine if we should show the welcome content
-  // turnkeyEmailOnboardingData is cleared after handling, so we only want initial state
-  const showWelcomeContentRef = useRef(hasNoUploadedAddress || isNewTurnkeyUser);
-  const showWelcomeContent = showWelcomeContentRef.current;
+  // Known once the sign-in has its response, which is after this dialog opens
+  const showWelcomeContent = isNewTurnkeyUser;
 
   const setIsOpenInner = useCallback(
     (isOpen: boolean) => {

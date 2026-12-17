@@ -1,7 +1,5 @@
 import { useCallback, useState } from 'react';
 
-import { logBonsaiError } from '@/bonsai/logs';
-import { useTurnkey } from '@turnkey/sdk-react';
 import styled, { css } from 'styled-components';
 
 import { AlertType } from '@/constants/alerts';
@@ -31,6 +29,7 @@ import { AppTheme } from '@/state/appUiConfigs';
 import { getAppTheme } from '@/state/appUiConfigsSelectors';
 
 import { isValidEmail } from '@/lib/emailUtils';
+import { parseTurnkeyError } from '@/lib/turnkey/turnkeyUtils';
 
 import { AppleAuth } from './AuthButtons/AppleAuth';
 import { GoogleAuth } from './AuthButtons/GoogleAuth';
@@ -50,8 +49,8 @@ export const SignIn = ({
   const stringGetter = useStringGetter();
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const { authIframeClient } = useTurnkey();
-  const { signInWithOtp } = useTurnkeyAuth();
+  const [emailError, setEmailError] = useState<string>();
+  const { sendEmailOtp } = useTurnkeyAuth();
   const appTheme = useAppSelector(getAppTheme);
   const { tos, privacy } = useURLConfigs();
   const displayedWallets = useDisplayedWallets();
@@ -61,16 +60,18 @@ export const SignIn = ({
     async (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       setIsLoading(true);
+      setEmailError(undefined);
       try {
-        await signInWithOtp({ userEmail: email });
+        await sendEmailOtp({ userEmail: email });
         onSubmitEmail({ userEmail: email });
       } catch (error) {
-        logBonsaiError('SignIn', 'onSubmit error', error);
+        // No code was sent, so there is nothing to enter one for
+        setEmailError(parseTurnkeyError(error.message, stringGetter).errorMessage);
       } finally {
         setIsLoading(false);
       }
     },
-    [email, onSubmitEmail, signInWithOtp]
+    [email, onSubmitEmail, sendEmailOtp, stringGetter]
   );
 
   const hasValidEmail = isValidEmail(email);
@@ -104,7 +105,10 @@ export const SignIn = ({
       <div tw="flexColumn gap-0.75">
         <$EmailInput
           value={email}
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+            setEmail(e.target.value);
+            setEmailError(undefined);
+          }}
           placeholder={stringGetter({ key: STRING_KEYS.EMAIL_PLACEHOLDER })}
           type={InputType.Text}
           $hasValidEmail={hasValidEmail}
@@ -117,7 +121,7 @@ export const SignIn = ({
               action={ButtonAction.Primary}
               size={ButtonSize.Small}
               state={{
-                isDisabled: !hasValidEmail || authIframeClient == null,
+                isDisabled: !hasValidEmail,
                 isLoading,
               }}
               css={{
@@ -130,6 +134,8 @@ export const SignIn = ({
             </Button>
           }
         />
+
+        {emailError != null && <$AlertMessage type={AlertType.Error}>{emailError}</$AlertMessage>}
 
         <div tw="row gap-0.5">
           <$HorizontalSeparatorFiller $isLightMode={appTheme === AppTheme.Light} />
