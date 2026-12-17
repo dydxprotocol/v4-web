@@ -1,9 +1,26 @@
 import { uncompressRawPublicKey } from '@turnkey/crypto';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { TurnkeyClientSignature } from '@/types/turnkey';
 
 import { buildOtpLoginBody, generateOtpVerificationKey } from '../emailOtp';
+
+// Browsers all have SubtleCrypto. The DOM these tests run in has it only on newer versions of
+// Node (CI runs Node 18), so on the others Node's own implementation stands in for it. It is
+// loaded with `require` because an import of 'node:crypto' is resolved to the browser polyfill
+// the app is built with, which has no WebCrypto.
+beforeAll(() => {
+  const { crypto: runtimeCrypto } = globalThis as { crypto?: Partial<Crypto> };
+
+  if (runtimeCrypto?.subtle == null) {
+    // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
+    vi.stubGlobal('crypto', require('node:crypto').webcrypto);
+  }
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 const TOKEN_ID = '5f0d3c1e-9a44-4c53-8f0e-2f6f7f1f2a11';
 const EMAIL = 'trader@example.com';
