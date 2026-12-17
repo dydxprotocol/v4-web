@@ -536,6 +536,11 @@ export const AnalyticsEvents = unionize(
     WithdrawFinalized: ofType<Withdraw>(),
     WithdrawError: ofType<{ error: string }>(),
 
+    // Migration to Arcus. The transfer itself is tracked by the Withdraw events.
+    ArcusMigrationInitiated: ofType<{ amountUsdc: string }>(),
+    ArcusMigrationLinked: ofType<{ accessGranted: boolean; alreadyHadAccess: boolean }>(),
+    ArcusMigrationError: ofType<{ step: string; code: string }>(),
+
     // USDC Rebalancing
     RebalanceWalletFundsInitiated: ofType<
       | {

@@ -7,6 +7,7 @@ import { isMainnet } from '@/constants/networks';
 import { CriteriaDialog } from '@/views/Affiliates/CriteriaDialog';
 import { AcknowledgeTermsDialog } from '@/views/dialogs/AcknowledgeTermsDialog';
 import { AdjustIsolatedMarginDialog } from '@/views/dialogs/AdjustIsolatedMarginDialog';
+import { ArcusMigrationDialog } from '@/views/dialogs/ArcusMigrationDialog/ArcusMigrationDialog';
 import { CancelAllOrdersConfirmationDialog } from '@/views/dialogs/CancelAllOrdersConfirmationDialog';
 import { CancelOrphanedTriggerOrdersDialog } from '@/views/dialogs/CancelOrphanedTriggerOrdersDialog';
 import { CancelPendingOrdersDialog } from '@/views/dialogs/CancelPendingOrdersDialog';
@@ -81,6 +82,7 @@ export const DialogManager = React.memo(() => {
   return DialogTypes.match(activeDialog, {
     AcknowledgeTerms: (args) => <AcknowledgeTermsDialog {...args} {...modalProps} />,
     AdjustIsolatedMargin: (args) => <AdjustIsolatedMarginDialog {...args} {...modalProps} />,
+    ArcusMigration: (args) => <ArcusMigrationDialog {...args} {...modalProps} />,
     CheckEmail: (args) => <CheckEmailDialog {...args} {...modalProps} />,
     ClosePosition: (args) => <ClosePositionDialog {...args} {...modalProps} />,
     CloseAllPositionsConfirmation: (args) => (
