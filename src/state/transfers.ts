@@ -40,6 +40,15 @@ export type Withdraw = {
   updatedAt?: number;
   txHash: string;
   skipExplorerLink?: string;
+  // Set when this withdrawal moves funds to Arcus rather than to an address the user chose
+  arcusMigration?: ArcusMigrationInfo;
+};
+
+export type ArcusMigrationInfo = {
+  // The Arcus account the funds are credited to
+  arcusAddress: string;
+  // The address on Arbitrum the withdrawal is sent to, from where the funds are forwarded to Arcus
+  depositAddress: string;
 };
 
 export type Transfer = Deposit | Withdraw;
