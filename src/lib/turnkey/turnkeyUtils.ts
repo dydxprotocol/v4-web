@@ -32,6 +32,9 @@ export async function getWalletsWithAccountsFromClient(
   return walletWithAccounts;
 }
 
+// TODO: localize. There is no string for this in v4-localization yet.
+const TURNSTILE_REFUSED_MESSAGE = 'The security check could not be completed. Please try again.';
+
 export const parseTurnkeyError = (
   message: string,
   stringGetter: StringGetterFunction
@@ -74,6 +77,18 @@ export const parseTurnkeyError = (
   ) {
     return {
       errorMessage: stringGetter({ key: STRING_KEYS.ERROR_MANY_REQUESTS }),
+      shouldLog: false,
+    };
+  }
+
+  // The indexer refused the bot check (Turnstile): the request had no token, or one it did not
+  // accept. The next request runs a new check.
+  if (message.includes('turnstileToken')) {
+    return {
+      errorMessage: stringGetter({
+        key: STRING_KEYS.SOMETHING_WENT_WRONG_WITH_MESSAGE,
+        params: { ERROR_MESSAGE: TURNSTILE_REFUSED_MESSAGE },
+      }),
       shouldLog: false,
     };
   }

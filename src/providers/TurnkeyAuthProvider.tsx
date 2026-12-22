@@ -390,10 +390,12 @@ const useTurnkeyAuthContext = () => {
    * Emails the user a code to sign in with, POST /v4/turnkey/otp/init. Also what Resend does:
    * the new code takes the place of the last one.
    *
+   * @param turnstileToken the token of a bot check run for this request (see Turnstile). The
+   * indexer accepts a token once, so a resend needs another.
    * @throws if no code was sent. A code sent earlier can then still be entered.
    */
   const sendEmailOtp = useCallback(
-    async ({ userEmail }: { userEmail: string }) => {
+    async ({ userEmail, turnstileToken }: { userEmail: string; turnstileToken?: string }) => {
       emailOtpRequestCountRef.current += 1;
       const requestId = emailOtpRequestCountRef.current;
 
@@ -408,7 +410,7 @@ const useTurnkeyAuthContext = () => {
           generateOtpVerificationKey(),
           postTurnkeyRequest<TurnkeyOtpInitResponse>(
             `${indexerUrl}/v4/turnkey/otp/init`,
-            JSON.stringify({ userEmail })
+            JSON.stringify({ userEmail, ...(turnstileToken ? { turnstileToken } : {}) })
           ),
         ]);
 

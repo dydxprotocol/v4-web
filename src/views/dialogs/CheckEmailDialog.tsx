@@ -15,6 +15,7 @@ import { Button } from '@/components/Button';
 import { Dialog } from '@/components/Dialog';
 import { Icon, IconName } from '@/components/Icon';
 import { TimeoutButton } from '@/components/TimeoutButton';
+import { Turnstile, TurnstileHandle } from '@/components/Turnstile';
 
 import { useAppDispatch } from '@/state/appTypes';
 import { forceOpenDialog } from '@/state/dialogs';
@@ -53,6 +54,7 @@ export const CheckEmailDialog = ({
   const [isCodeResent, setIsCodeResent] = useState(false);
 
   const isMountedRef = useRef(true);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -104,7 +106,8 @@ export const CheckEmailDialog = ({
     setError(undefined);
 
     try {
-      await sendEmailOtp({ userEmail });
+      const turnstileToken = await turnstileRef.current?.getToken();
+      await sendEmailOtp({ userEmail, turnstileToken });
       // Only the newest code is checked from here on, so what was typed of the last one goes
       setOtpCode('');
       setIsCodeResent(true);
@@ -199,6 +202,8 @@ export const CheckEmailDialog = ({
           <Icon tw="size-1" iconName={IconName.Resend} />
           {stringGetter({ key: STRING_KEYS.RESEND_CODE })}
         </TimeoutButton>
+
+        <Turnstile ref={turnstileRef} />
 
         {isCodeResent ? (
           <span tw="h-1.25 text-color-text-0 font-base-book">

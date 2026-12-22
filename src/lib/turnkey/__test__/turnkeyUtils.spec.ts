@@ -34,6 +34,17 @@ describe('parseTurnkeyError', () => {
     });
   });
 
+  it.each([
+    // The indexer's answers to a request it refuses for its bot check
+    'Backend Error: turnstileToken is required',
+    'Backend Error: turnstileToken is invalid or expired, please complete the challenge again',
+  ])('asks to try again for "%s", without the name of the field', (message) => {
+    expect(parseTurnkeyError(message, stringGetter)).toEqual({
+      errorMessage: `${STRING_KEYS.SOMETHING_WENT_WRONG_WITH_MESSAGE}: The security check could not be completed. Please try again.`,
+      shouldLog: false,
+    });
+  });
+
   it('shows and logs any other error as it is', () => {
     const message = 'Backend Error: Social signin failed: the token has expired';
 
