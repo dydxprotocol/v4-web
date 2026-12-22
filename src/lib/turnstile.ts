@@ -45,11 +45,10 @@ export type TurnstileApi = {
   remove: (widgetId: string) => void;
 };
 
-declare global {
-  interface Window {
-    turnstile?: TurnstileApi;
-  }
-}
+// What Turnstile's script puts on the page. Read through here because a dependency
+// (@marsidev/react-turnstile, by way of Privy) types window.turnstile after an older API.
+const getLoadedTurnstile = () =>
+  (window as unknown as { turnstile?: TurnstileApi }).turnstile ?? undefined;
 
 let turnstileApi: Promise<TurnstileApi> | undefined;
 
@@ -58,8 +57,10 @@ let turnstileApi: Promise<TurnstileApi> | undefined;
  */
 export function loadTurnstile(): Promise<TurnstileApi> {
   turnstileApi ??= new Promise<TurnstileApi>((resolve, reject) => {
-    if (window.turnstile != null) {
-      resolve(window.turnstile);
+    const alreadyLoaded = getLoadedTurnstile();
+
+    if (alreadyLoaded != null) {
+      resolve(alreadyLoaded);
       return;
     }
 
@@ -81,12 +82,14 @@ export function loadTurnstile(): Promise<TurnstileApi> {
     script.src = TURNSTILE_SCRIPT_URL;
     script.async = true;
     script.onload = () => {
-      if (window.turnstile == null) {
+      const loaded = getLoadedTurnstile();
+
+      if (loaded == null) {
         fail('Turnstile script loaded without its API');
         return;
       }
       clearTimeout(timeout);
-      resolve(window.turnstile);
+      resolve(loaded);
     };
     script.onerror = () => fail('Turnstile script failed to load');
 
@@ -133,9 +136,7 @@ export function createTurnstileWidget({
   let isRemoved = false;
   let hasRun = false;
   let isInteractive = false;
-  let challenge:
-    | { resolve: (token: string) => void; reject: (error: Error) => void }
-    | undefined;
+  let challenge: { resolve: (token: string) => void; reject: (error: Error) => void } | undefined;
   let challengeTimeout: ReturnType<typeof setTimeout> | undefined;
   // The last call to getToken, which the next one waits for
   let lastRun: Promise<unknown> = Promise.resolve();

@@ -42,6 +42,9 @@ function fakeTurnstile() {
   };
 }
 
+// The page as Turnstile's script leaves it, with or without its API
+const page = window as unknown as { turnstile?: TurnstileApi };
+
 // Lets promise callbacks run, without moving the clock
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
@@ -65,7 +68,7 @@ describe('turnstile', () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
     turnstileScripts().forEach((script) => script.remove());
-    delete window.turnstile;
+    delete page.turnstile;
   });
 
   describe('TURNSTILE_SITE_KEY', () => {
@@ -82,8 +85,10 @@ describe('turnstile', () => {
 
   describe('loadTurnstile', () => {
     // The script as the browser would have run it
-    const finishLoading = (api: TurnstileApi | undefined = fake.api) => {
-      window.turnstile = api;
+    const finishLoading = ({ withApi = true }: { withApi?: boolean } = {}) => {
+      if (withApi) {
+        page.turnstile = fake.api;
+      }
       turnstileScripts()[0]!.onload!(new Event('load'));
     };
 
@@ -104,7 +109,7 @@ describe('turnstile', () => {
     });
 
     it('uses an API that is already on the page', async () => {
-      window.turnstile = fake.api;
+      page.turnstile = fake.api;
 
       expect(await turnstile.loadTurnstile()).toBe(fake.api);
       expect(turnstileScripts()).toHaveLength(0);
@@ -138,7 +143,7 @@ describe('turnstile', () => {
 
     it('fails when the script loads without an API', async () => {
       const failed = turnstile.loadTurnstile();
-      finishLoading(undefined);
+      finishLoading({ withApi: false });
 
       await expect(failed).rejects.toThrow('Turnstile script loaded without its API');
     });
@@ -167,7 +172,7 @@ describe('turnstile', () => {
       });
 
     beforeEach(() => {
-      window.turnstile = fake.api;
+      page.turnstile = fake.api;
       container = document.createElement('div');
       onInteractiveChange = vi.fn();
     });
@@ -365,7 +370,7 @@ describe('turnstile', () => {
       });
 
       it('rejects when Turnstile cannot be loaded, and loads it for the next call', async () => {
-        delete window.turnstile;
+        delete page.turnstile;
         const widget = createWidget();
 
         const failed = widget.getToken();
@@ -376,7 +381,7 @@ describe('turnstile', () => {
 
         const token = widget.getToken();
         await settle();
-        window.turnstile = fake.api;
+        page.turnstile = fake.api;
         turnstileScripts()[0]!.onload!(new Event('load'));
         await settle();
         fake.options.callback('token-1');
@@ -392,9 +397,11 @@ describe('turnstile', () => {
           'Turnstile challenge did not answer in time'
         );
         let isSettled = false;
-        failed.catch(() => {}).finally(() => {
-          isSettled = true;
-        });
+        failed
+          .catch(() => {})
+          .finally(() => {
+            isSettled = true;
+          });
 
         await vi.advanceTimersByTimeAsync(19_999);
         expect(isSettled).toBe(false);
@@ -421,9 +428,11 @@ describe('turnstile', () => {
           'Turnstile challenge did not answer in time'
         );
         let isSettled = false;
-        failed.catch(() => {}).finally(() => {
-          isSettled = true;
-        });
+        failed
+          .catch(() => {})
+          .finally(() => {
+            isSettled = true;
+          });
         await settle();
 
         fake.options['before-interactive-callback']();
@@ -535,13 +544,13 @@ describe('turnstile', () => {
       });
 
       it('renders nothing when Turnstile loads after it', async () => {
-        delete window.turnstile;
+        delete page.turnstile;
         const widget = createWidget();
 
         const prepared = widget.prepare();
         const assertion = expect(prepared).rejects.toThrow('Turnstile widget was removed');
         widget.remove();
-        window.turnstile = fake.api;
+        page.turnstile = fake.api;
         turnstileScripts()[0]!.onload!(new Event('load'));
 
         await assertion;
