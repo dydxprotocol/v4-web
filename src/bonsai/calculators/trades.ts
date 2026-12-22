@@ -48,7 +48,7 @@ const calculateTrade = weakMapMemoize(
   (base: IndexerCompositeTradeHistoryObject): SubaccountTrade => ({
     id: base.id ?? '',
     marketId: base.marketId ?? '',
-    orderId: base.orderId,
+    orderId: base.orderId ?? undefined,
     positionUniqueId: undefined,
     side: base.side as IndexerOrderSide | undefined,
     positionSide: base.positionSide as IndexerPositionSide | null | undefined,
@@ -66,7 +66,7 @@ const calculateTrade = weakMapMemoize(
       base.netRealizedPnlPercent != null ? MustNumber(base.netRealizedPnlPercent) : undefined,
     createdAt: base.time,
     marginMode: base.marginMode === 'ISOLATED' ? 'ISOLATED' : 'CROSS',
-    orderType: base.orderType as IndexerOrderType | undefined,
+    orderType: (base.orderType ?? undefined) as IndexerOrderType | undefined,
     subaccountNumber: base.subaccountNumber,
   })
 );

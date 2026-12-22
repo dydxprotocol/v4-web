@@ -174,7 +174,7 @@ export enum IndexerTradeAction {
 export interface IndexerCompositeTradeHistoryObject {
   id?: string;
   marketId?: string;
-  orderId?: string;
+  orderId?: string | null;
   side?: string | IndexerOrderSide;
   positionSide?: string | IndexerPositionSide | null;
   entryPrice?: string;
@@ -186,7 +186,7 @@ export interface IndexerCompositeTradeHistoryObject {
   time?: string;
   action?: string | IndexerTradeAction;
   marginMode?: string;
-  orderType?: string | IndexerOrderType;
+  orderType?: string | IndexerOrderType | null;
   netRealizedPnl?: string | null;
   netRealizedPnlPercent?: string | null;
   subaccountNumber?: number;
