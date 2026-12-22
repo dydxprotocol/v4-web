@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import styled, { css } from 'styled-components';
 
@@ -22,6 +22,7 @@ import { Icon, IconName } from '@/components/Icon';
 import { InputType } from '@/components/Input';
 import { Link } from '@/components/Link';
 import { HorizontalSeparatorFiller } from '@/components/Separator';
+import { Turnstile, TurnstileHandle } from '@/components/Turnstile';
 import { WalletIcon } from '@/components/WalletIcon';
 
 import { useAppSelector } from '@/state/appTypes';
@@ -50,6 +51,7 @@ export const SignIn = ({
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [emailError, setEmailError] = useState<string>();
+  const turnstileRef = useRef<TurnstileHandle>(null);
   const { sendEmailOtp } = useTurnkeyAuth();
   const appTheme = useAppSelector(getAppTheme);
   const { tos, privacy } = useURLConfigs();
@@ -62,7 +64,8 @@ export const SignIn = ({
       setIsLoading(true);
       setEmailError(undefined);
       try {
-        await sendEmailOtp({ userEmail: email });
+        const turnstileToken = await turnstileRef.current?.getToken();
+        await sendEmailOtp({ userEmail: email, turnstileToken });
         onSubmitEmail({ userEmail: email });
       } catch (error) {
         // No code was sent, so there is nothing to enter one for
@@ -134,6 +137,8 @@ export const SignIn = ({
             </Button>
           }
         />
+
+        <Turnstile ref={turnstileRef} />
 
         {emailError != null && <$AlertMessage type={AlertType.Error}>{emailError}</$AlertMessage>}
 
