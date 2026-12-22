@@ -23,16 +23,33 @@ export type TurnstileHandle = {
 };
 
 /**
- * Cloudflare's Turnstile widget. It takes up no room and shows nothing, unless a challenge needs
- * the user to do something.
+ * Cloudflare's Turnstile widget. It takes up no room while it shows nothing, which is until a
+ * challenge needs the user to do something. Once shown, it stays, with the outcome of the
+ * challenge, until the next challenge starts.
  */
 export const Turnstile = forwardRef<TurnstileHandle, { className?: string }>(
   ({ className }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const widgetRef = useRef<TurnstileWidget>();
     const [isInteractive, setIsInteractive] = useState(false);
+    const [hasHeight, setHasHeight] = useState(false);
     const isLightTheme = useAppSelector(getAppTheme) === AppTheme.Light;
     const selectedLocale = useAppSelector(getSelectedLocale);
+
+    // Whether the widget shows anything is read off its height, since Turnstile does not report
+    // it: a widget that asked for a click goes on showing after the click, with the outcome.
+    useEffect(() => {
+      const container = containerRef.current;
+
+      if (container == null || typeof ResizeObserver === 'undefined') {
+        return undefined;
+      }
+
+      const observer = new ResizeObserver(() => setHasHeight(container.offsetHeight > 0));
+      observer.observe(container);
+
+      return () => observer.disconnect();
+    }, []);
 
     useEffect(() => {
       if (TURNSTILE_SITE_KEY == null || containerRef.current == null) {
@@ -85,15 +102,17 @@ export const Turnstile = forwardRef<TurnstileHandle, { className?: string }>(
       return null;
     }
 
-    return <$Container ref={containerRef} className={className} $isInteractive={isInteractive} />;
+    const isShown = isInteractive || hasHeight;
+
+    return <$Container ref={containerRef} className={className} $isShown={isShown} />;
   }
 );
 
-// Out of the flow and without a size while there is nothing to show, so that it adds no gap to
-// the layout it is in. The widget fills the width it is given once it has something to show.
-const $Container = styled.div<{ $isInteractive: boolean }>`
-  ${({ $isInteractive }) =>
-    $isInteractive
+// Out of the flow while there is nothing to show, so that it adds no gap to the layout it is in.
+// In the flow, at the width it is given, for as long as the widget shows something.
+const $Container = styled.div<{ $isShown: boolean }>`
+  ${({ $isShown }) =>
+    $isShown
       ? css`
           width: 100%;
         `
