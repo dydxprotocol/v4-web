@@ -112,11 +112,18 @@ export class IndexerWebsocket {
     });
   }
 
+  private clearMessageDetector(): void {
+    this.missingMessageDetector?.cleanup();
+    this.missingMessageDetector = null;
+  }
+
   restart(): void {
+    this.clearMessageDetector();
     this.socket?.restart();
   }
 
   teardown(): void {
+    this.clearMessageDetector();
     this.socket?.teardown();
     this.socket = null;
   }
@@ -470,9 +477,12 @@ export class IndexerWebsocket {
   };
 
   private _handleMissingMessageDetected = () => {
+    // A previous connection's gap must not interrupt backoff or a pending handshake.
+    if (!this.socket?.isActive()) {
+      this.clearMessageDetector();
+      return;
+    }
     logBonsaiError('IndexerWebsocket', 'missed message detected, restarting');
-    this.missingMessageDetector?.cleanup();
-    this.missingMessageDetector = null;
     this.restart();
   };
 
