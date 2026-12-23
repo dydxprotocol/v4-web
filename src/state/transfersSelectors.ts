@@ -82,6 +82,19 @@ export const selectWithdraw = createAppSelector(
   }
 );
 
+// The most recent transfer to Arcus made from this dYdX address, if any
+export const selectLatestArcusMigration = createAppSelector(
+  [getTransfersByAddress, (s, dydxAddress?: DydxAddress) => dydxAddress],
+  (transfersByAddress, dydxAddress): Withdraw | undefined => {
+    if (!dydxAddress) return undefined;
+    return [...(transfersByAddress[dydxAddress] ?? [])]
+      .reverse()
+      .find(
+        (transfer): transfer is Withdraw => isWithdraw(transfer) && transfer.arcusMigration != null
+      );
+  }
+);
+
 export const selectHasNonExpiredPendingWithdraws = createAppSelector(
   [selectParentSubaccountInfo, getTransfersByAddress],
   (parentSubaccountInfo, transfersByAddress) => {

@@ -1,4 +1,5 @@
 import { BonsaiCore } from '@/bonsai/ontology';
+import BigNumber from 'bignumber.js';
 import { NumberFormatValues, NumericFormat } from 'react-number-format';
 import styled from 'styled-components';
 
@@ -11,7 +12,6 @@ import { Output, OutputType } from '@/components/Output';
 
 import { useAppSelector } from '@/state/appTypes';
 
-import { calc } from '@/lib/do';
 import { orEmptyObj } from '@/lib/typeUtils';
 
 type AmountInputProps = {
@@ -20,6 +20,20 @@ type AmountInputProps = {
 };
 
 const TARGET_MARGIN_USAGE_MAX = 0.95;
+
+/**
+ * The most that can be withdrawn: all free collateral, or with open positions, as much as leaves
+ * margin usage at the target maximum.
+ */
+export const getMaxWithdrawAmount = (freeCollateral?: BigNumber, equity?: BigNumber) => {
+  if (!freeCollateral || !equity) return undefined;
+  const reserved = equity.minus(freeCollateral);
+  if (reserved.gt(0.01)) {
+    return equity.minus(reserved.div(TARGET_MARGIN_USAGE_MAX));
+  }
+  return freeCollateral;
+};
+
 export const AmountInput = ({ value, onChange }: AmountInputProps) => {
   const stringGetter = useStringGetter();
 
@@ -30,14 +44,7 @@ export const AmountInput = ({ value, onChange }: AmountInputProps) => {
     useAppSelector(BonsaiCore.account.parentSubaccountSummary.data)
   );
 
-  const maxValue = calc(() => {
-    if (!freeCollateral || !equity) return undefined;
-    const reserved = equity.minus(freeCollateral);
-    if (reserved.gt(0.01)) {
-      return equity.minus(reserved.div(TARGET_MARGIN_USAGE_MAX));
-    }
-    return freeCollateral;
-  });
+  const maxValue = getMaxWithdrawAmount(freeCollateral, equity);
 
   const onClickMax = () => {
     if (maxValue == null) {
